@@ -45,9 +45,17 @@ const routes = [
 const escAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 // Replace one tag in the template; fail loudly if the template changed.
+// The replacement is inserted verbatim (never interpreted as a $-pattern).
 function swap(html, re, replacement) {
   if (!re.test(html)) throw new Error(`Template is missing a tag matching ${re}`)
   return html.replace(re, () => replacement)
+}
+
+// Set the content attribute of a <meta> tag identified by its name/property.
+function setMeta(html, attr, key, value) {
+  const re = new RegExp(`(<meta ${attr}="${key}" content=")[^"]*(")`)
+  if (!re.test(html)) throw new Error(`Template is missing a tag matching ${re}`)
+  return html.replace(re, (_m, pre, post) => pre + escAttr(value) + post)
 }
 
 // Fill per-route head tags (title, description, canonical, og:*, twitter:*).
@@ -57,18 +65,16 @@ function applyHead(template, { url, title, description, canonical, ogType }) {
   html = swap(html, /<!--seo-canonical-->/, `<link rel="canonical" href="${canon}" />`)
   html = swap(html, /<!--seo-og-url-->/, `<meta property="og:url" content="${canon}" />`)
   if (title) {
-    const t = escAttr(title)
-    html = swap(html, /<title>[^<]*<\/title>/, `<title>${t}</title>`)
-    html = swap(html, /(<meta property="og:title" content=")[^"]*(")/, `$1${t}$2`)
-    html = swap(html, /(<meta name="twitter:title" content=")[^"]*(")/, `$1${t}$2`)
+    html = swap(html, /<title>[^<]*<\/title>/, `<title>${escAttr(title)}</title>`)
+    html = setMeta(html, 'property', 'og:title', title)
+    html = setMeta(html, 'name', 'twitter:title', title)
   }
   if (description) {
-    const d = escAttr(description)
-    html = swap(html, /(<meta name="description" content=")[^"]*(")/, `$1${d}$2`)
-    html = swap(html, /(<meta property="og:description" content=")[^"]*(")/, `$1${d}$2`)
-    html = swap(html, /(<meta name="twitter:description" content=")[^"]*(")/, `$1${d}$2`)
+    html = setMeta(html, 'name', 'description', description)
+    html = setMeta(html, 'property', 'og:description', description)
+    html = setMeta(html, 'name', 'twitter:description', description)
   }
-  if (ogType) html = swap(html, /(<meta property="og:type" content=")[^"]*(")/, `$1${ogType}$2`)
+  if (ogType) html = setMeta(html, 'property', 'og:type', ogType)
   return html
 }
 
